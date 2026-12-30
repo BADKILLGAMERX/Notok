@@ -123,7 +123,7 @@ pass, including CSS-value safety and DevTools URL-redaction checks. Lint
 reports zero errors and two existing SDK advisories: target SDK 36 while API
 37 is available, and compile SDK 36 while API 37 is available.
 
-The version 1.5 development APK is 16,718,829 bytes, about 0.3% smaller than
+The version 1.5 development APK is 16,782,759 bytes, about 0.1% larger than
 the v1.4 stable APK (16,764,775 bytes). No Android device or emulator is
 attached, so installation/upgrade, runtime memory/CPU/battery, animation
 behavior, and live VPN connections were not tested or measured. The APK is

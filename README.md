@@ -1,4 +1,31 @@
-# VALE Android
+# VALE — Android Privacy Browser
+
+VALE is an Android privacy browser built on Android WebView. It keeps browsing
+state in memory and does not save browsing history or recently visited sites.
+VALE 1.4 includes bookmarks, downloads, an opt-in page inspector, and encrypted
+user-imported WireGuard VPN profiles. VALE does not operate VPN servers or
+support Chrome extensions.
+
+[Download VALE 1.4 for Android](https://github.com/BADKILLGAMERX/Notok/releases/download/v1.4/app-debug.apk)
+· [Release notes](https://github.com/BADKILLGAMERX/Notok/releases/tag/v1.4)
+
+## VALE Android browser FAQ
+
+**Does VALE save browsing history?** No. VALE does not persist browsing
+history, recently visited sites, or session data.
+
+**Which browser engine does VALE use?** VALE uses Android WebView.
+
+**Does VALE include a free VPN service?** No. VALE can connect using a
+user-imported WireGuard profile from a VPN provider; free plans and server
+availability are controlled by that provider.
+
+**Does VALE support Chrome extensions?** No. Android WebView does not provide
+the WebExtensions APIs required for browser extensions.
+
+**Does VALE have developer tools?** VALE 1.4 includes an opt-in in-app page
+inspector for basic element and style inspection, temporary CSS edits, and
+JavaScript expressions. It is not full desktop DevTools.
 
 VALE 1.4 (version code 5) updates the standalone Android reconstruction of the
 published Vela v1.2 browser. The GitHub repository did not contain the original

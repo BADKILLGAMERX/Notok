@@ -2,12 +2,14 @@ package com.example.vela;
 
 import android.Manifest;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.net.VpnService;
@@ -21,6 +23,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
@@ -42,6 +45,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -77,6 +81,7 @@ public final class MainActivity extends ComponentActivity {
     private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private BookmarkStore bookmarkStore;
     private EncryptedConfigStore configStore;
+    private PageInspector pageInspector;
     private LinearLayout root;
     private EditText addressBar;
     private FrameLayout pageContainer;
@@ -324,6 +329,43 @@ public final class MainActivity extends ComponentActivity {
         root.setAlpha(0f);
         root.setTranslationY(dp(5));
         root.animate().alpha(1f).translationY(0f).setDuration(180).start();
+
+        FrameLayout splash = new FrameLayout(this);
+        splash.setBackgroundColor(BACKGROUND);
+        LinearLayout brand = new LinearLayout(this);
+        brand.setGravity(Gravity.CENTER);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.vale_logo);
+        brand.addView(logo, new LinearLayout.LayoutParams(dp(76), dp(76)));
+        TextView name = new TextView(this);
+        name.setText(R.string.app_name);
+        name.setTextColor(TEXT);
+        name.setTextSize(25);
+        name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        name.setLetterSpacing(0.16f);
+        name.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-2, -2);
+        nameParams.topMargin = dp(12);
+        brand.addView(name, nameParams);
+        TextView tagline = new TextView(this);
+        tagline.setText(R.string.homepage_tagline);
+        tagline.setTextColor(MUTED);
+        tagline.setTextSize(10);
+        tagline.setLetterSpacing(0.12f);
+        tagline.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams taglineParams = new LinearLayout.LayoutParams(-2, -2);
+        taglineParams.topMargin = dp(7);
+        brand.addView(tagline, taglineParams);
+        FrameLayout.LayoutParams brandParams = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
+        splash.addView(brand, brandParams);
+        pageContainer.addView(splash, new FrameLayout.LayoutParams(-1, -1));
+        splash.setAlpha(0f);
+        splash.setScaleX(0.97f);
+        splash.setScaleY(0.97f);
+        splash.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(150).withEndAction(
+                () -> splash.animate().alpha(0f).setStartDelay(240).setDuration(170)
+                        .withEndAction(() -> pageContainer.removeView(splash)).start()).start();
     }
 
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
@@ -396,6 +438,7 @@ public final class MainActivity extends ComponentActivity {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
+                if (tab == selectedTab && pageInspector != null) pageInspector.onNavigationStarted();
                 if (!HOME_URL.equals(url)) {
                     tab.home = false;
                     tab.url = url;
@@ -614,6 +657,8 @@ public final class MainActivity extends ComponentActivity {
 
     private void selectTab(int index) {
         if (index < 0 || index >= tabs.size()) return;
+        BrowserTab nextTab = tabs.get(index);
+        if (pageInspector != null && !pageInspector.owns(nextTab.webView)) pageInspector.dispose();
         selectedTab = tabs.get(index);
         for (BrowserTab tab : tabs) {
             tab.webView.setVisibility(tab == selectedTab ? View.VISIBLE : View.GONE);
@@ -636,6 +681,7 @@ public final class MainActivity extends ComponentActivity {
     private void closeTab(int index) {
         if (index < 0 || index >= tabs.size()) return;
         BrowserTab closing = tabs.remove(index);
+        if (pageInspector != null && pageInspector.owns(closing.webView)) pageInspector.dispose();
         pageContainer.removeView(closing.webView);
         closing.webView.stopLoading();
         closing.webView.clearHistory();
@@ -655,6 +701,7 @@ public final class MainActivity extends ComponentActivity {
         for (int i = tabs.size() - 1; i >= 0; i--) {
             if (tabs.get(i) == keep) continue;
             BrowserTab closing = tabs.remove(i);
+            if (pageInspector != null && pageInspector.owns(closing.webView)) pageInspector.dispose();
             pageContainer.removeView(closing.webView);
             closing.webView.stopLoading();
             closing.webView.clearHistory();
@@ -891,30 +938,179 @@ public final class MainActivity extends ComponentActivity {
     }
 
     private void showMoreMenu() {
-        android.widget.PopupMenu menu = new android.widget.PopupMenu(this, root.getChildAt(root.getChildCount() - 1));
-        menu.getMenu().add("Bookmarks");
-        menu.getMenu().add("Share current page");
-        menu.getMenu().add("Clear private data");
-        menu.getMenu().add(sessionCookiesAllowed ? "Disable session cookies" : "Allow cookies for this session");
-        String vpnAction = !configStore.exists()
-                ? "Import WireGuard configuration"
-                : vpnConnected ? "Disconnect WireGuard VPN" : "Connect WireGuard VPN";
-        menu.getMenu().add(vpnAction);
-        menu.getMenu().add("Open Android downloads");
-        menu.getMenu().add(developerToolsEnabled ? "Disable developer debugging" : "Enable developer debugging");
-        menu.setOnMenuItemClickListener(item -> {
-            String title = item.getTitle().toString();
-            if (title.equals("Bookmarks")) showBookmarks();
-            else if (title.equals("Share current page")) shareCurrentPage();
-            else if (title.equals("Clear private data")) confirmClearPrivateData();
-            else if (title.contains("session cookies") || title.contains("cookies for this session")) toggleSessionCookies();
-            else if (title.equals("Import WireGuard configuration")) openConfigPicker();
-            else if (title.equals("Disconnect WireGuard VPN") || title.equals("Connect WireGuard VPN")) toggleVpn();
-            else if (title.equals("Open Android downloads")) openDownloads();
-            else if (title.contains("developer debugging")) toggleDeveloperTools();
-            return true;
+        Dialog panel = new Dialog(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(18), dp(14), dp(18), dp(12));
+        content.setBackground(rounded(BACKGROUND, dp(24), 0));
+
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.vale_logo);
+        heading.addView(logo, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        TextView title = new TextView(this);
+        title.setText(R.string.settings_title);
+        title.setTextColor(TEXT);
+        title.setTextSize(16);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setLetterSpacing(0.04f);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        titleParams.leftMargin = dp(10);
+        heading.addView(title, titleParams);
+        TextView close = new TextView(this);
+        close.setText("×");
+        close.setTextColor(MUTED);
+        close.setTextSize(26);
+        close.setGravity(Gravity.CENTER);
+        close.setContentDescription("Close settings");
+        close.setOnClickListener(view -> panel.dismiss());
+        heading.addView(close, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        content.addView(heading);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setPadding(0, dp(8), 0, dp(8));
+        scroll.addView(rows);
+
+        addSettingsSection(rows, "BROWSING");
+        addSettingsAction(rows, panel, "Bookmarks", "Manage saved links, separate from browsing activity", this::showBookmarks);
+        addSettingsAction(rows, panel, "Share current page", "Open Android's share sheet", this::shareCurrentPage);
+        addSettingsAction(rows, panel, "Downloads", "Open Android's download manager", this::openDownloads);
+
+        addSettingsSection(rows, "PRIVACY");
+        addSettingsToggle(rows, "Session cookies",
+                "Allow first-party cookies until VALE exits; third-party cookies stay blocked",
+                sessionCookiesAllowed, (button, checked) -> {
+                    if (checked != sessionCookiesAllowed) toggleSessionCookies();
+                });
+        addSettingsAction(rows, panel, "Clear private data",
+                "Clear open tabs, cookies, cache, and site storage", this::confirmClearPrivateData);
+
+        addSettingsSection(rows, "VPN");
+        String vpnSummary;
+        try {
+            int count = configStore.profiles().size();
+            vpnSummary = count + (count == 1 ? " encrypted WireGuard profile" : " encrypted WireGuard profiles")
+                    + " · " + (vpnConnected ? "connected" : "not connected");
+        } catch (Exception exception) {
+            vpnSummary = "Could not read encrypted profiles";
+            showToast("Could not read VPN profiles");
+        }
+        addSettingsAction(rows, panel, "VPN profiles", vpnSummary, this::showVpnProfiles);
+
+        addSettingsSection(rows, "DEVELOPER");
+        addSettingsAction(rows, panel, "Page inspector",
+                "Select page elements, view computed styles, and apply temporary CSS", this::requestPageInspector);
+        addSettingsAction(rows, panel,
+                developerToolsEnabled ? "Disable remote debugging" : "Enable remote debugging",
+                "Connect WebView debugging through Android debugging tools; this is separate from the in-app inspector",
+                this::toggleDeveloperTools);
+
+        TextView footer = new TextView(this);
+        footer.setText(R.string.settings_footer);
+        footer.setTextColor(MUTED);
+        footer.setTextSize(10);
+        footer.setGravity(Gravity.CENTER);
+        footer.setLetterSpacing(0.08f);
+        footer.setPadding(0, dp(8), 0, dp(4));
+        rows.addView(footer);
+        content.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        panel.setContentView(content);
+        panel.setCanceledOnTouchOutside(true);
+        panel.show();
+        Window window = panel.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setDimAmount(0.55f);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            int screenHeight = getResources().getDisplayMetrics().heightPixels;
+            window.setLayout(-1, Math.min(dp(720), screenHeight - dp(40)));
+            window.setGravity(Gravity.BOTTOM);
+        }
+    }
+
+    private void addSettingsSection(LinearLayout parent, String label) {
+        TextView section = new TextView(this);
+        section.setText(label);
+        section.setTextColor(ACCENT);
+        section.setTextSize(11);
+        section.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        section.setLetterSpacing(0.1f);
+        section.setPadding(dp(4), dp(12), dp(4), dp(6));
+        parent.addView(section);
+    }
+
+    private void addSettingsAction(
+            LinearLayout parent, Dialog panel, String title, String subtitle, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(10), dp(14), dp(10));
+        row.setBackground(rounded(SURFACE, dp(15), 0));
+        row.setFocusable(true);
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        TextView label = new TextView(this);
+        label.setText(title);
+        label.setTextColor(TEXT);
+        label.setTextSize(14);
+        label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        TextView summary = new TextView(this);
+        summary.setText(subtitle);
+        summary.setTextColor(MUTED);
+        summary.setTextSize(11);
+        summary.setPadding(0, dp(2), 0, 0);
+        labels.addView(label);
+        labels.addView(summary);
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView arrow = new TextView(this);
+        arrow.setText("›");
+        arrow.setTextColor(MUTED);
+        arrow.setTextSize(22);
+        arrow.setGravity(Gravity.CENTER);
+        row.addView(arrow, new LinearLayout.LayoutParams(dp(26), dp(40)));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(6);
+        parent.addView(row, params);
+        row.setOnClickListener(view -> {
+            panel.dismiss();
+            action.run();
         });
-        menu.show();
+    }
+
+    private void addSettingsToggle(
+            LinearLayout parent, String title, String subtitle, boolean checked,
+            android.widget.CompoundButton.OnCheckedChangeListener listener) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(10), dp(10), dp(10));
+        row.setBackground(rounded(SURFACE, dp(15), 0));
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        TextView label = new TextView(this);
+        label.setText(title);
+        label.setTextColor(TEXT);
+        label.setTextSize(14);
+        label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        TextView summary = new TextView(this);
+        summary.setText(subtitle);
+        summary.setTextColor(MUTED);
+        summary.setTextSize(11);
+        summary.setPadding(0, dp(2), 0, 0);
+        labels.addView(label);
+        labels.addView(summary);
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
+        Switch toggle = new Switch(this);
+        toggle.setChecked(checked);
+        toggle.setContentDescription(title);
+        toggle.setOnCheckedChangeListener(listener);
+        row.addView(toggle);
+        row.setOnClickListener(view -> toggle.setChecked(!toggle.isChecked()));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(6);
+        parent.addView(row, params);
     }
 
     private void toggleSessionCookies() {
@@ -941,6 +1137,7 @@ public final class MainActivity extends ComponentActivity {
     }
 
     private void clearPrivateData() {
+        if (pageInspector != null) pageInspector.dispose();
         sessionCookiesAllowed = false;
         CookieManager manager = CookieManager.getInstance();
         manager.setAcceptCookie(false);
@@ -979,23 +1176,78 @@ public final class MainActivity extends ComponentActivity {
         }
     }
 
+    private void requestPageInspector() {
+        if (selectedTab == null || selectedTab.home || !selectedTab.url.startsWith("https://")) {
+            showToast("Open an HTTPS page before using the inspector");
+            return;
+        }
+        Runnable launchInspector = () -> {
+            if (pageInspector != null) pageInspector.dispose();
+            pageInspector = new PageInspector(this, selectedTab.webView, pageContainer, () -> pageInspector = null);
+            pageInspector.show();
+        };
+        if (getPreferences(MODE_PRIVATE).getBoolean("page_inspector_consent", false)) {
+            launchInspector.run();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Enable the page inspector?")
+                .setMessage("The inspector can read details from the open page. If you run a console expression, it executes in that page's JavaScript context and may access the page's data. VALE does not save or send inspected page content. Use it only on pages you trust.")
+                .setPositiveButton("Continue", (dialog, which) -> {
+                    getPreferences(MODE_PRIVATE).edit().putBoolean("page_inspector_consent", true).apply();
+                    launchInspector.run();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     private void toggleDeveloperTools() {
-        developerToolsEnabled = !developerToolsEnabled;
-        getPreferences(MODE_PRIVATE).edit().putBoolean("developer_tools", developerToolsEnabled).apply();
-        WebView.setWebContentsDebuggingEnabled(developerToolsEnabled);
-        showToast(developerToolsEnabled
-                ? "WebView debugging enabled for local Android developer tools"
-                : "WebView debugging disabled");
+        if (developerToolsEnabled) {
+            setDeveloperToolsEnabled(false);
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Enable remote debugging?")
+                .setMessage("This exposes WebView debugging to authorized Android debugging tools while VALE is running. It is separate from the in-app page inspector. Disable it when you are done.")
+                .setPositiveButton("Enable", (dialog, which) -> setDeveloperToolsEnabled(true))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void setDeveloperToolsEnabled(boolean enabled) {
+        developerToolsEnabled = enabled;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("developer_tools", enabled).apply();
+        WebView.setWebContentsDebuggingEnabled(enabled);
+        showToast(enabled ? "Remote WebView debugging enabled" : "Remote WebView debugging disabled");
     }
 
     private void openConfigPicker() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        configPicker.launch(new String[]{"*/*"});
+        configPicker.launch(new String[]{"application/octet-stream", "text/plain", "*/*"});
     }
 
     private void importConfig(Uri uri) {
+        EditText profileName = new EditText(this);
+        profileName.setSingleLine(true);
+        profileName.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        profileName.setHint("Profile name (for example: Free US)");
+        profileName.setText(R.string.wireguard_profile_default_name);
+        new AlertDialog.Builder(this)
+                .setTitle("Import WireGuard profile")
+                .setMessage("Choose a local label. VALE does not provide VPN servers.")
+                .setView(profileName)
+                .setPositiveButton("Import", (dialog, which) -> {
+                    String label = profileName.getText().toString().trim();
+                    if (label.isEmpty() || label.length() > 64) {
+                        showToast("Profile name must be between 1 and 64 characters");
+                        return;
+                    }
+                    saveImportedConfig(uri, label);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void saveImportedConfig(Uri uri, String profileName) {
         new Thread(() -> {
             byte[] raw = null;
             byte[] normalized = null;
@@ -1004,15 +1256,222 @@ public final class MainActivity extends ComponentActivity {
                 raw = readLimited(input, MAX_CONFIG_BYTES);
                 Config config = Config.parse(new ByteArrayInputStream(raw));
                 normalized = config.toWgQuickString().getBytes(StandardCharsets.UTF_8);
-                configStore.save(normalized);
-                mainHandler.post(() -> showToast("WireGuard configuration encrypted and saved"));
+                String profileId = configStore.addProfile(profileName, normalized);
+                mainHandler.post(() -> {
+                    try {
+                        if (!vpnConnected) configStore.setSelectedProfile(profileId);
+                        showToast(vpnConnected
+                                ? "Encrypted profile saved. Disconnect VPN before selecting it."
+                                : "Encrypted WireGuard profile saved and selected");
+                        showVpnProfiles();
+                    } catch (Exception exception) {
+                        showToast("Profile was saved, but VALE could not select it");
+                    }
+                });
             } catch (Exception exception) {
-                mainHandler.post(() -> showToast("Configuration import failed; check that it is a valid WireGuard file"));
+                mainHandler.post(() -> showToast(
+                        "Configuration import failed; check that it is a valid WireGuard file and storage is available"));
             } finally {
                 if (raw != null) java.util.Arrays.fill(raw, (byte) 0);
                 if (normalized != null) java.util.Arrays.fill(normalized, (byte) 0);
             }
         }, "vale-config-import").start();
+    }
+
+    private void showVpnProfiles() {
+        List<EncryptedConfigStore.Profile> profiles;
+        String selectedId;
+        try {
+            profiles = configStore.profiles();
+            selectedId = configStore.selectedProfileId();
+        } catch (Exception exception) {
+            showToast("Could not read encrypted VPN profiles");
+            return;
+        }
+
+        Dialog panel = new Dialog(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(18), dp(16), dp(18), dp(12));
+        content.setBackground(rounded(BACKGROUND, dp(24), 0));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = new TextView(this);
+        title.setText(R.string.wireguard_profiles_title);
+        title.setTextColor(TEXT);
+        title.setTextSize(15);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setLetterSpacing(0.05f);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView close = new TextView(this);
+        close.setText("×");
+        close.setTextColor(MUTED);
+        close.setTextSize(26);
+        close.setGravity(Gravity.CENTER);
+        close.setContentDescription("Close VPN profiles");
+        close.setOnClickListener(view -> panel.dismiss());
+        header.addView(close, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        content.addView(header);
+
+        TextView explanation = new TextView(this);
+        explanation.setText(R.string.wireguard_profiles_explanation);
+        explanation.setTextColor(MUTED);
+        explanation.setTextSize(12);
+        explanation.setPadding(0, 0, 0, dp(12));
+        content.addView(explanation);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list);
+        if (profiles.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(R.string.wireguard_profiles_empty);
+            empty.setTextColor(TEXT);
+            empty.setTextSize(14);
+            empty.setPadding(dp(14), dp(16), dp(14), dp(16));
+            empty.setBackground(rounded(SURFACE, dp(15), 0));
+            list.addView(empty);
+        }
+        for (EncryptedConfigStore.Profile profile : profiles) {
+            boolean selected = profile.id.equals(selectedId);
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12), dp(8), dp(8), dp(8));
+            row.setBackground(rounded(SURFACE, dp(15), selected ? ACCENT : 0));
+            LinearLayout details = new LinearLayout(this);
+            details.setOrientation(LinearLayout.VERTICAL);
+            TextView name = new TextView(this);
+            name.setText(profile.name);
+            name.setTextColor(selected ? ACCENT : TEXT);
+            name.setTextSize(14);
+            name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            details.addView(name);
+            TextView status = new TextView(this);
+            status.setText(selected ? (vpnConnected ? "Selected · Connected" : "Selected · Disconnected")
+                    : "Not selected");
+            status.setTextColor(MUTED);
+            status.setTextSize(11);
+            details.addView(status);
+            row.addView(details, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView use = new TextView(this);
+            use.setText(selected ? "SELECTED" : "USE");
+            use.setTextColor(selected ? ACCENT : TEXT);
+            use.setTextSize(11);
+            use.setGravity(Gravity.CENTER);
+            use.setPadding(dp(8), dp(9), dp(8), dp(9));
+            use.setContentDescription(selected ? "Currently selected VPN profile" : "Use this VPN profile");
+            use.setOnClickListener(view -> {
+                if (vpnConnected && !selected) {
+                    showToast("Disconnect the current VPN before switching profiles");
+                    return;
+                }
+                try {
+                    configStore.setSelectedProfile(profile.id);
+                    panel.dismiss();
+                    showVpnProfiles();
+                } catch (Exception exception) {
+                    showToast("Could not select VPN profile");
+                }
+            });
+            row.addView(use, new LinearLayout.LayoutParams(-2, dp(44)));
+            TextView remove = new TextView(this);
+            remove.setText("×");
+            remove.setTextColor(MUTED);
+            remove.setTextSize(22);
+            remove.setGravity(Gravity.CENTER);
+            remove.setContentDescription("Remove " + profile.name);
+            remove.setOnClickListener(view -> confirmRemoveVpnProfile(profile, panel));
+            row.addView(remove, new LinearLayout.LayoutParams(dp(40), dp(44)));
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+            rowParams.bottomMargin = dp(7);
+            list.addView(row, rowParams);
+        }
+        content.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        TextView importButton = settingsDialogButton("Import WireGuard profile", true);
+        importButton.setOnClickListener(view -> {
+            panel.dismiss();
+            openConfigPicker();
+        });
+        content.addView(importButton, new LinearLayout.LayoutParams(-1, dp(48)));
+        if (!profiles.isEmpty()) {
+            TextView connect = settingsDialogButton(vpnConnected ? "Disconnect VPN" : "Connect selected profile", false);
+            connect.setOnClickListener(view -> {
+                panel.dismiss();
+                toggleVpn();
+            });
+            LinearLayout.LayoutParams connectParams = new LinearLayout.LayoutParams(-1, dp(44));
+            connectParams.topMargin = dp(7);
+            content.addView(connect, connectParams);
+        }
+        TextView guide = new TextView(this);
+        guide.setText(R.string.wireguard_free_profile_guide);
+        guide.setTextColor(ACCENT);
+        guide.setTextSize(12);
+        guide.setGravity(Gravity.CENTER);
+        guide.setPadding(0, dp(10), 0, dp(4));
+        guide.setOnClickListener(view -> {
+            panel.dismiss();
+            addTab("https://protonvpn.com/support/wireguard-configurations/");
+        });
+        content.addView(guide);
+
+        panel.setContentView(content);
+        panel.setCanceledOnTouchOutside(true);
+        panel.show();
+        Window window = panel.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setDimAmount(0.55f);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            int screenHeight = getResources().getDisplayMetrics().heightPixels;
+            window.setLayout(-1, Math.min(dp(650), screenHeight - dp(40)));
+            window.setGravity(Gravity.BOTTOM);
+        }
+    }
+
+    private void confirmRemoveVpnProfile(EncryptedConfigStore.Profile profile, Dialog panel) {
+        String selectedProfileId = safeSelectedVpnProfileId();
+        if (vpnConnected && (selectedProfileId == null || profile.id.equals(selectedProfileId))) {
+            showToast("Disconnect the VPN before removing its active profile");
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Remove VPN profile?")
+                .setMessage("Remove the encrypted profile \"" + profile.name + "\" from this device?")
+                .setPositiveButton("Remove", (dialog, which) -> {
+                    try {
+                        configStore.removeProfile(profile.id);
+                        panel.dismiss();
+                        showVpnProfiles();
+                    } catch (Exception exception) {
+                        showToast("Could not remove VPN profile");
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private String safeSelectedVpnProfileId() {
+        try {
+            return configStore.selectedProfileId();
+        } catch (Exception exception) {
+            return null;
+        }
+    }
+
+    private TextView settingsDialogButton(String label, boolean primary) {
+        TextView button = new TextView(this);
+        button.setText(label);
+        button.setTextColor(primary ? BACKGROUND : TEXT);
+        button.setTextSize(14);
+        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        button.setGravity(Gravity.CENTER);
+        button.setBackground(rounded(primary ? ACCENT : SURFACE, dp(14), 0));
+        button.setFocusable(true);
+        return button;
     }
 
     private static byte[] readLimited(InputStream input, int maxBytes) throws Exception {
@@ -1037,8 +1496,13 @@ public final class MainActivity extends ComponentActivity {
             vpnController.disconnect(getApplicationContext(), vpnListener);
             return;
         }
-        if (!configStore.exists()) {
-            openConfigPicker();
+        try {
+            if (configStore.selectedProfileId() == null) {
+                showVpnProfiles();
+                return;
+            }
+        } catch (Exception exception) {
+            showToast("Could not read the selected VPN profile");
             return;
         }
         Intent prepare = VpnService.prepare(this);
@@ -1051,16 +1515,18 @@ public final class MainActivity extends ComponentActivity {
 
     private void startVpnWithSavedConfig() {
         new Thread(() -> {
+            byte[] config = null;
             try {
-                byte[] config = configStore.load();
+                config = configStore.loadSelectedProfile();
                 if (config == null) {
                     mainHandler.post(() -> showToast("Import a WireGuard configuration first"));
                     return;
                 }
                 vpnController.connect(getApplicationContext(), config, vpnListener);
-                java.util.Arrays.fill(config, (byte) 0);
             } catch (Exception exception) {
                 mainHandler.post(() -> showToast("Could not read the encrypted WireGuard configuration"));
+            } finally {
+                if (config != null) java.util.Arrays.fill(config, (byte) 0);
             }
         }, "vale-vpn-config").start();
     }
@@ -1130,6 +1596,7 @@ public final class MainActivity extends ComponentActivity {
 
     @Override
     protected void onDestroy() {
+        if (pageInspector != null) pageInspector.dispose();
         vpnController.clearListener(vpnListener);
         CookieManager manager = CookieManager.getInstance();
         manager.setAcceptCookie(false);

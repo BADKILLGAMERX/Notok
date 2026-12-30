@@ -7,6 +7,16 @@
     <string name="bookmark_row">%1$s\n%2$s</string>
     <string name="no_matching_bookmarks">No matching bookmarks</string>
     <string name="homepage_label">VALE homepage</string>
+    <string name="homepage_tagline">YOUR WEB. YOUR PRIVACY.</string>
+    <string name="settings_title">VALE · SETTINGS</string>
+    <string name="settings_footer">ANDROID WEBVIEW · PRIVATE BY DEFAULT</string>
+    <string name="wireguard_profile_default_name">WireGuard profile</string>
+    <string name="wireguard_profiles_title">WIREGUARD PROFILES</string>
+    <string name="wireguard_profiles_explanation">VALE does not host VPN servers. Import standard WireGuard profiles from a provider; free plans may limit countries, data, or account use. Profiles are encrypted on this device.</string>
+    <string name="wireguard_profiles_empty">No profiles yet. Import a provider-issued .conf file to connect.</string>
+    <string name="wireguard_free_profile_guide">Example free-profile setup guide  ›</string>
+    <string name="inspector_invalid_css">Enter a valid CSS property and a safe value (no URLs or executable CSS).</string>
+    <string name="inspector_invalid_expression">Enter a JavaScript expression (up to 2,000 characters).</string>
     <plurals name="tab_count">
         <item quantity="one">%d tab</item>
         <item quantity="other">%d tabs</item>

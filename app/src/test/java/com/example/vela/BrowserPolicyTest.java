@@ -27,4 +27,21 @@ public class BrowserPolicyTest {
         assertFalse(TrackerBlocker.isBlockedHost("notgoogle-analytics.com"));
         assertFalse(TrackerBlocker.isBlockedHost("example.com"));
     }
+
+    @Test
+    public void pageInspectorAllowsSafeCssEdits() {
+        assertTrue(DevToolsPolicy.isSafeCssProperty("background-color"));
+        assertTrue(DevToolsPolicy.isSafeCssProperty("--vale-accent"));
+        assertTrue(DevToolsPolicy.isSafeCssValue("#42e6c4"));
+        assertTrue(DevToolsPolicy.isSafeCssValue("rgb(10, 20, 30)"));
+    }
+
+    @Test
+    public void pageInspectorRejectsExecutableOrExternalCssValues() {
+        assertFalse(DevToolsPolicy.isSafeCssProperty("color;display"));
+        assertFalse(DevToolsPolicy.isSafeCssValue("url(https://example.com/track)"));
+        assertFalse(DevToolsPolicy.isSafeCssValue("expression(alert(1))"));
+        assertFalse(DevToolsPolicy.isSafeCssValue("javascript:alert(1)"));
+        assertFalse(DevToolsPolicy.isSafeCssValue("red\nblue"));
+    }
 }

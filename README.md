@@ -1,10 +1,10 @@
 # VALE Android
 
-VALE 1.3 (version code 4) is a standalone reconstruction of the published Vela
-v1.2 Android browser because the GitHub repository contains no application
-source. The original APK was a Kotlin AndroidX app using Android WebView and
-the WireGuard tunnel library. This reconstruction uses Java with the same
-WebView engine and package ID (`com.example.vela`); it is not source-compatible.
+VALE 1.4 (version code 5) updates the standalone Android reconstruction of the
+published Vela v1.2 browser. The GitHub repository did not contain the original
+application source. APK inspection identified the original WebView engine and
+package ID (`com.example.vela`); this project retains both and uses Java with
+AndroidX. It is not a rebuild of the browser engine.
 
 ## Build
 
@@ -14,62 +14,80 @@ Install Android SDK Platform 36 and Build Tools 36.0.0, then run:
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
-The standalone APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
-It uses a new debug signing key and **cannot update an installed v1.x APK**.
-Uninstall the existing app before installing this reconstruction. No prior app
-data or source signing key is available to migrate. The project keeps the
-original minimum Android version (API 24) and targets API 36.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+The application ID and minimum Android version (API 24) are preserved. This
+standalone reconstruction uses a debug signing identity. Its signing
+certificate matches the published v1.3 preview, so v1.4 is eligible to update
+that preview in place. The original v1.0-v1.2 releases use a different signing
+identity and cannot be updated by this build. **v1.4 is a fresh install for
+v1.0-v1.2 users:** Android requires uninstalling the old app first, which
+erases its local bookmarks and other app data. VALE has no bookmark export
+feature, so preserve any needed links before uninstalling. This APK remains
+debug-signed; no production signing key or original source was available.
 
 ## Privacy and features
 
-- WebView navigation is HTTPS-first; certificate errors are not bypassed.
-- Browsing state is kept in memory. No history, recently visited sites, or
-  session restoration is written. Cookies default off; the optional session
-  cookie switch is cleared on exit and third-party cookies remain blocked.
-- A small built-in host list blocks common tracker requests. This is not a
+- WebView navigation upgrades HTTP input to HTTPS; certificate errors are not
+  bypassed. A small built-in host list blocks common tracker requests, not a
   comprehensive tracker list.
-- A custom dark VALE homepage shows the date, time, and saved bookmarks. A short
-  startup fade respects Android's animator-duration setting.
-- Up to 12 tabs can be created, switched, duplicated, and closed; tabs and their
-  back stacks exist only in memory and are discarded when VALE exits.
-- Bookmarks can be added, edited, searched, opened, and removed. They are stored
-  separately from browsing state.
-- Downloads use Android DownloadManager. Unsupported and non-HTTPS downloads
-  are rejected. Download notifications use Android's notification permission.
+- Browsing state is memory-only. VALE does not save history, recently visited
+  sites, or sessions. Cookies default off; optional first-party cookies are
+  cleared when VALE exits, and third-party cookies stay blocked.
+- The custom VALE homepage displays the date, time, and saved bookmarks, never
+  recently/frequently visited sites. Startup uses a brief logo animation and
+  respects Android's animator-duration setting.
+- Up to 12 in-memory tabs can be switched, duplicated, and closed. There is no
+  session restoration or history database.
+- Bookmarks remain separate from browsing activity. Downloads use Android
+  DownloadManager; non-HTTPS and unsupported downloads are rejected.
 - Website pop-ups and geolocation/media permissions are denied by default.
-- Shared links use the Android share sheet. Android predictive back is handled.
-- The VPN button uses the official WireGuard tunnel library and requires the
-  user to import a WireGuard configuration and approve Android's VPN prompt.
-  Configuration data is encrypted with an Android Keystore AES-GCM key.
-  The connected label is shown only after the backend reports an UP tunnel.
+  Shared links use Android's share sheet.
+- The redesigned settings sheet groups privacy, browsing, VPN, and developer
+  controls. The in-app page inspector can pick a main-frame element, display
+  basic DOM/computed-style information, apply temporary CSS, and run an
+  explicitly entered JavaScript expression after a first-use warning. It adds
+  no JavaScript bridge and does not save inspected content. Run expressions
+  only on pages you trust.
+- Remote WebView debugging remains a separate, opt-in Android debugging
+  feature. The inspector is not full desktop DevTools: it has no network
+  request panel, storage inspector, responsive viewport controls, or
+  cross-origin iframe inspection.
+- VPN uses the official WireGuard tunnel backend and Android's VPN consent.
+  Multiple user-imported profiles are stored with AES-GCM using the existing
+  Android Keystore key. The v1.3 encrypted single-profile file is migrated to
+  the profile manager on first access and removed only after successful
+  migration.
+- VALE does not operate a VPN service or provide free servers. Users can import
+  standard WireGuard `.conf` profiles from a provider that offers them. Free
+  plans may require an account and restrict locations or usage; provider terms
+  apply. The profile manager links to an example provider setup guide but does
+  not integrate with that provider or guarantee free availability.
 
 ## Known limitations
 
-This is a standalone reconstruction, not a source-compatible update. There is
-no VPN provider account, server directory, country metadata, or region-block
-detection, so VALE does not automatically switch VPN locations. WireGuard
-connectivity requires a valid configuration supplied by the user and has not
-been verified against a live VPN endpoint in this build environment.
+VPN profiles must be supplied by the user. There is no provider directory,
+automatic reconnect, connection-duration display, smart region detection, or
+automatic country switching. VALE never changes a location without user
+action, and profile changes require disconnecting first. VPN connections were
+not tested against a live endpoint in this environment.
 
-Android WebView does not provide Chrome extensions or browser-native network
-inspection. VALE does not advertise extension support. Developer debugging is
-opt-in and uses WebView's Android debugging interface. Tab groups, swipe
-switching, pinning, mute controls, bookmark folders/import/export, biometric
-lock, and cross-device sync are not implemented. The cookie control is
-session-wide; there are no per-site permission controls. Bookmarks are local
-and are not browsing history.
+Android WebView does not provide Chrome extension APIs; VALE does not advertise
+extension support. Tab groups, swipe tab switching, pinning/muting, bookmark
+folders/import/export, biometric lock, per-site permissions, and cross-device
+sync are not implemented. There is no device or emulator available here, so
+runtime UI, upgrade installation, memory/CPU/battery use, and performance
+comparisons have not been measured.
 
-There is no VPN provider account or country directory, no reliable generic
-region-lock detector, no automatic reconnect, and no VPN duration display.
-Country switching requires user-provided provider configuration and is not
-implemented. VPN connection behavior was not tested against a live endpoint.
+## Validation
 
-Validation on this machine: 3 focused JVM tests pass, Android lint passes with
-two advisories (API 37 is available, while this build targets API 36), and the
-debug APK builds for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`. Its size
-is 16,593,261 bytes versus 14,510,030 bytes for the v1.2 APK (+14.4%); runtime
-RAM, CPU, battery, UI/device-size behavior, and installation were not measured
-because no Android device or emulator is available.
+`testDebugUnitTest`, `lintDebug`, and `assembleDebug` all pass. Five JVM tests
+pass, including CSS-value safety checks. Lint reports zero errors and two
+existing SDK advisories: target SDK 36 while API 37 is available, and compile
+SDK 36 while API 37 is available.
 
-The APK is debug-signed and intended for sideloaded evaluation, not Play Store
-distribution. Its signing identity differs from the existing releases.
+The version 1.4 debug APK is 16,764,775 bytes, about 1.0% larger than the
+version 1.3 debug APK (16,593,261 bytes). No Android device or emulator is
+attached, so installation/upgrade, runtime memory/CPU/battery, animation
+behavior, and live VPN connections were not tested or measured. The APK is
+debug-signed and intended for sideloaded evaluation, not Play Store
+distribution.

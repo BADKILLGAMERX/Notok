@@ -44,4 +44,18 @@ public class BrowserPolicyTest {
         assertFalse(DevToolsPolicy.isSafeCssValue("javascript:alert(1)"));
         assertFalse(DevToolsPolicy.isSafeCssValue("red\nblue"));
     }
+
+    @Test
+    public void devtoolsCaptureRemovesCredentialsQueriesAndFragments() {
+        assertEquals(
+                "https://example.com/private/path",
+                DevToolsPrivacyPolicy.redactUrl(
+                        "https://user:secret@example.com/private/path?token=private#section"));
+    }
+
+    @Test
+    public void devtoolsCaptureHidesNonWebAndInvalidSources() {
+        assertEquals("data:[source hidden]", DevToolsPrivacyPolicy.redactUrl("data:text/html,secret"));
+        assertEquals("[source hidden]", DevToolsPrivacyPolicy.redactUrl("not a url"));
+    }
 }

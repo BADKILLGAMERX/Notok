@@ -426,7 +426,13 @@ public final class MainActivity extends ComponentActivity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String host = request.getUrl().getHost();
-                if (TrackerBlocker.isBlockedHost(host)) {
+                boolean blocked = TrackerBlocker.isBlockedHost(host);
+                tab.devToolsSession.recordRequest(
+                        request.getMethod(),
+                        request.getUrl().toString(),
+                        request.isForMainFrame(),
+                        blocked);
+                if (blocked) {
                     return new WebResourceResponse(
                             "text/plain",
                             "utf-8",
@@ -507,6 +513,12 @@ public final class MainActivity extends ComponentActivity {
             public void onReceivedTitle(WebView view, String title) {
                 if (title != null && !title.trim().isEmpty()) tab.title = title;
                 updateTabCounter();
+            }
+
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage message) {
+                tab.devToolsSession.recordConsole(message);
+                return true;
             }
 
             @Override
@@ -1183,7 +1195,9 @@ public final class MainActivity extends ComponentActivity {
         }
         Runnable launchInspector = () -> {
             if (pageInspector != null) pageInspector.dispose();
-            pageInspector = new PageInspector(this, selectedTab.webView, pageContainer, () -> pageInspector = null);
+            pageInspector = new PageInspector(
+                    this, selectedTab.webView, selectedTab.devToolsSession, pageContainer,
+                    () -> pageInspector = null);
             pageInspector.show();
         };
         if (getPreferences(MODE_PRIVATE).getBoolean("page_inspector_consent", false)) {
@@ -1192,7 +1206,7 @@ public final class MainActivity extends ComponentActivity {
         }
         new AlertDialog.Builder(this)
                 .setTitle("Enable the page inspector?")
-                .setMessage("The inspector can read details from the open page. If you run a console expression, it executes in that page's JavaScript context and may access the page's data. VALE does not save or send inspected page content. Use it only on pages you trust.")
+                .setMessage("While the inspector is open, VALE temporarily captures page console messages and observed request URLs in memory. Query strings, fragments, headers, and bodies are excluded; response status is unavailable. If you run a console expression, it executes in the page's JavaScript context. Nothing is saved or sent by VALE. Use only on pages you trust.")
                 .setPositiveButton("Continue", (dialog, which) -> {
                     getPreferences(MODE_PRIVATE).edit().putBoolean("page_inspector_consent", true).apply();
                     launchInspector.run();

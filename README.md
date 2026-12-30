@@ -4,8 +4,8 @@ VALE is an Android privacy browser built on Android WebView. It keeps browsing
 state in memory and does not save browsing history or recently visited sites.
 The latest stable release is VALE 1.4. The `main` branch contains a VALE 1.5
 development build with bookmarks, downloads, an expanded opt-in page inspector,
-and encrypted user-imported WireGuard VPN profiles. VALE does not operate VPN
-servers or support Chrome extensions.
+temporary console/request capture, and encrypted user-imported WireGuard VPN
+profiles. VALE does not operate VPN servers or support Chrome extensions.
 
 [Download VALE 1.4 for Android](https://github.com/BADKILLGAMERX/Notok/releases/download/v1.4/app-debug.apk)
 · [Release notes](https://github.com/BADKILLGAMERX/Notok/releases/tag/v1.4)
@@ -26,8 +26,9 @@ the WebExtensions APIs required for browser extensions.
 
 **Does VALE have developer tools?** The VALE 1.5 development build includes an
 opt-in in-app page inspector for element attributes, computed styles, box
-metrics, temporary CSS edits, and JavaScript expressions. Remote debugging
-can connect an authorized Android device to desktop Chrome DevTools over USB.
+metrics, temporary CSS edits, JavaScript expressions, console messages, and
+limited request observations. Remote debugging can connect an authorized
+Android device to desktop Chrome DevTools over USB.
 
 VALE 1.5 (version code 6) updates the standalone Android reconstruction of the
 published Vela v1.2 browser. The GitHub repository did not contain the original
@@ -75,14 +76,20 @@ debug-signed; no production signing key or original source was available.
 - The redesigned settings sheet groups privacy, browsing, VPN, and developer
   controls. The in-app page inspector can pick a main-frame element, display
   filtered DOM attributes and computed styles/box metrics, apply or reset
-  temporary CSS, and run an explicitly entered JavaScript expression after a
-  first-use warning. It adds no JavaScript bridge and does not save inspected
-  content. Run expressions only on pages you trust.
+  temporary CSS, show console messages and limited request observations, and
+  run an explicitly entered JavaScript expression after a first-use warning.
+  Captured console and request entries are bounded in-memory data, only
+  collected while the inspector is open, and cleared when it closes. Request
+  URLs omit credentials, query strings, and fragments; console text may still
+  contain page-provided data. It adds no JavaScript bridge and does not save
+  inspected content. Run expressions only on pages you trust.
 - Remote WebView debugging remains a separate, opt-in Android debugging
   feature. Settings explain how to connect desktop Chrome DevTools through an
-  authorized USB debugging session. The in-app inspector is not full desktop
-  DevTools: it has no network request panel, storage inspector, responsive
-  viewport controls, or cross-origin iframe inspection.
+  authorized USB debugging session. The in-app request view is not a full
+  network monitor: WebView does not expose response status, headers, bodies, or
+  reliable request timing through this implementation. The in-app inspector
+  also has no storage inspector, responsive viewport controls, or cross-origin
+  iframe inspection.
 - VPN uses the official WireGuard tunnel backend and Android's VPN consent.
   Multiple user-imported profiles are stored with AES-GCM using the existing
   Android Keystore key. The v1.3 encrypted single-profile file is migrated to
@@ -111,12 +118,12 @@ comparisons have not been measured.
 
 ## Validation
 
-`testDebugUnitTest`, `lintDebug`, and `assembleDebug` all pass. Five JVM tests
-pass, including CSS-value safety checks. Lint reports zero errors and two
-existing SDK advisories: target SDK 36 while API 37 is available, and compile
-SDK 36 while API 37 is available.
+`testDebugUnitTest`, `lintDebug`, and `assembleDebug` all pass. Seven JVM tests
+pass, including CSS-value safety and DevTools URL-redaction checks. Lint
+reports zero errors and two existing SDK advisories: target SDK 36 while API
+37 is available, and compile SDK 36 while API 37 is available.
 
-The version 1.5 development APK is 16,654,749 bytes, about 0.7% smaller than
+The version 1.5 development APK is 16,718,829 bytes, about 0.3% smaller than
 the v1.4 stable APK (16,764,775 bytes). No Android device or emulator is
 attached, so installation/upgrade, runtime memory/CPU/battery, animation
 behavior, and live VPN connections were not tested or measured. The APK is

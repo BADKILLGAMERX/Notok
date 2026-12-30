@@ -20,6 +20,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.json.JSONTokener;
 
+import java.util.List;
+
 final class PageInspector {
     interface OnCloseListener {
         void onClose();
@@ -77,6 +79,7 @@ final class PageInspector {
 
     private final Activity activity;
     private final WebView webView;
+    private final DevToolsSession devToolsSession;
     private final FrameLayout pageContainer;
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final OnCloseListener closeListener;
@@ -84,6 +87,14 @@ final class PageInspector {
     private LinearLayout pickerBanner;
     private TextView selectionDetails;
     private TextView consoleOutput;
+    private TextView consoleLog;
+    private TextView networkLog;
+    private TextView elementsTab;
+    private TextView consoleTab;
+    private TextView networkTab;
+    private LinearLayout elementsPanel;
+    private LinearLayout consolePanel;
+    private LinearLayout networkPanel;
     private EditText cssProperty;
     private EditText cssValue;
     private EditText consoleInput;
@@ -91,11 +102,18 @@ final class PageInspector {
     private boolean picking;
     private boolean disposed;
 
-    PageInspector(Activity activity, WebView webView, FrameLayout pageContainer, OnCloseListener closeListener) {
+    PageInspector(
+            Activity activity,
+            WebView webView,
+            DevToolsSession devToolsSession,
+            FrameLayout pageContainer,
+            OnCloseListener closeListener) {
         this.activity = activity;
         this.webView = webView;
+        this.devToolsSession = devToolsSession;
         this.pageContainer = pageContainer;
         this.closeListener = closeListener;
+        devToolsSession.start(this::refreshCapturePanels);
     }
 
     void show() {
@@ -116,6 +134,7 @@ final class PageInspector {
         disposed = true;
         picking = false;
         handler.removeCallbacks(pollSelection);
+        devToolsSession.stop();
         webView.evaluateJavascript(STOP_PICK_SCRIPT, null);
         removePickerBanner();
         if (dialog != null && dialog.isShowing()) dialog.dismiss();
@@ -145,60 +164,29 @@ final class PageInspector {
         hint.setPadding(0, dp(2), 0, dp(10));
         content.addView(hint);
 
+        LinearLayout tabs = new LinearLayout(activity);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        elementsTab = panelTab("ELEMENTS", () -> selectPanel("elements"));
+        consoleTab = panelTab("CONSOLE", () -> selectPanel("console"));
+        networkTab = panelTab("NETWORK", () -> selectPanel("network"));
+        addTabButton(tabs, elementsTab);
+        addTabButton(tabs, consoleTab);
+        addTabButton(tabs, networkTab);
+        content.addView(tabs, matchWrap(dp(42), dp(8)));
+
         ScrollView scroll = new ScrollView(activity);
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(0, 0, 0, dp(8));
         scroll.addView(body);
 
-        TextView pick = actionButton("Select element on page", true);
-        pick.setOnClickListener(view -> beginPicking(panel));
-        body.addView(pick, matchWrap(dp(48), dp(8)));
-
-        selectionDetails = text("No element selected yet.", TEXT, 13, false);
-        selectionDetails.setPadding(dp(12), dp(12), dp(12), dp(12));
-        selectionDetails.setBackground(rounded(SURFACE, dp(14)));
-        selectionDetails.setTextIsSelectable(true);
-        body.addView(selectionDetails, matchWrap(-2, dp(10)));
-
-        body.addView(sectionLabel("LIVE CSS"));
-        cssProperty = input("CSS property (for example: color)", false);
-        body.addView(cssProperty, matchWrap(dp(48), dp(6)));
-        cssValue = input("Value (for example: #42e6c4)", false);
-        body.addView(cssValue, matchWrap(dp(48), dp(6)));
-        TextView apply = actionButton("Apply CSS", true);
-        apply.setContentDescription("Apply CSS property to selected element");
-        apply.setOnClickListener(view -> applyStyle());
-        TextView reset = actionButton("Reset", false);
-        reset.setContentDescription("Reset CSS property on selected element");
-        reset.setOnClickListener(view -> resetStyle());
-        LinearLayout cssActions = new LinearLayout(activity);
-        cssActions.setOrientation(LinearLayout.HORIZONTAL);
-        cssActions.addView(apply, new LinearLayout.LayoutParams(0, dp(48), 1f));
-        LinearLayout.LayoutParams resetParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
-        resetParams.leftMargin = dp(7);
-        cssActions.addView(reset, resetParams);
-        body.addView(cssActions, matchWrap(dp(48), dp(12)));
-
-        body.addView(sectionLabel("PAGE CONSOLE"));
-        TextView consoleHint = text("Expression results only; runs in this page's JavaScript context. console.log output is not captured.", MUTED, 12, false);
-        consoleHint.setPadding(0, 0, 0, dp(7));
-        body.addView(consoleHint);
-        consoleInput = input("JavaScript expression", true);
-        body.addView(consoleInput, matchWrap(dp(76), dp(6)));
-        TextView run = actionButton("Run expression", false);
-        run.setOnClickListener(view -> runExpression());
-        body.addView(run, matchWrap(dp(44), dp(8)));
-        consoleOutput = text("Output appears here and is not saved.", MUTED, 12, false);
-        consoleOutput.setPadding(dp(10), dp(8), dp(10), dp(8));
-        consoleOutput.setBackground(rounded(SURFACE, dp(12)));
-        body.addView(consoleOutput, matchWrap(-2, dp(6)));
-
-        TextView limitations = text(
-                "Changes are temporary for this page. Inspection is limited to the main frame; this is not full Chrome DevTools or a network monitor.",
-                MUTED, 11, false);
-        limitations.setPadding(0, dp(4), 0, dp(4));
-        body.addView(limitations);
+        elementsPanel = buildElementsPanel(panel);
+        consolePanel = buildConsolePanel();
+        networkPanel = buildNetworkPanel();
+        body.addView(elementsPanel);
+        body.addView(consolePanel);
+        body.addView(networkPanel);
+        selectPanel("elements");
         content.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         panel.setContentView(content);
@@ -219,6 +207,150 @@ final class PageInspector {
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
         refreshSelection();
+        refreshCapturePanels();
+    }
+
+    private LinearLayout buildElementsPanel(Dialog panel) {
+        LinearLayout pane = verticalPanel();
+        TextView pick = actionButton("Select element on page", true);
+        pick.setOnClickListener(view -> beginPicking(panel));
+        pane.addView(pick, matchWrap(dp(48), dp(8)));
+
+        selectionDetails = text("No element selected yet.", TEXT, 13, false);
+        selectionDetails.setPadding(dp(12), dp(12), dp(12), dp(12));
+        selectionDetails.setBackground(rounded(SURFACE, dp(14)));
+        selectionDetails.setTextIsSelectable(true);
+        pane.addView(selectionDetails, matchWrap(-2, dp(10)));
+        pane.addView(sectionLabel("LIVE CSS"));
+        cssProperty = input("CSS property (for example: color)", false);
+        pane.addView(cssProperty, matchWrap(dp(48), dp(6)));
+        cssValue = input("Value (for example: #42e6c4)", false);
+        pane.addView(cssValue, matchWrap(dp(48), dp(6)));
+        TextView apply = actionButton("Apply CSS", true);
+        apply.setContentDescription("Apply CSS property to selected element");
+        apply.setOnClickListener(view -> applyStyle());
+        TextView reset = actionButton("Reset", false);
+        reset.setContentDescription("Reset CSS property on selected element");
+        reset.setOnClickListener(view -> resetStyle());
+        LinearLayout actions = new LinearLayout(activity);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.addView(apply, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        LinearLayout.LayoutParams resetParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        resetParams.leftMargin = dp(7);
+        actions.addView(reset, resetParams);
+        pane.addView(actions, matchWrap(dp(48), dp(12)));
+
+        TextView note = text(
+                "Changes affect only this page until it reloads. Cross-origin frames are not inspectable here.",
+                MUTED, 11, false);
+        pane.addView(note, matchWrap(-2, dp(6)));
+        return pane;
+    }
+
+    private LinearLayout buildConsolePanel() {
+        LinearLayout pane = verticalPanel();
+        pane.addView(sectionLabel("CONSOLE MESSAGES"));
+        consoleLog = logView("Console messages appear while the inspector is open.");
+        pane.addView(consoleLog, matchWrap(-2, dp(12)));
+        TextView consoleHint = text(
+                "Expressions run only when submitted in this page's JavaScript context. Results are separate from console messages.",
+                MUTED, 12, false);
+        pane.addView(consoleHint, matchWrap(-2, dp(8)));
+        consoleInput = input("JavaScript expression", true);
+        pane.addView(consoleInput, matchWrap(dp(76), dp(6)));
+        TextView run = actionButton("Run expression", true);
+        run.setOnClickListener(view -> runExpression());
+        pane.addView(run, matchWrap(dp(46), dp(8)));
+        consoleOutput = logView("Expression result appears here.");
+        pane.addView(consoleOutput, matchWrap(-2, dp(6)));
+        return pane;
+    }
+
+    private LinearLayout buildNetworkPanel() {
+        LinearLayout pane = verticalPanel();
+        pane.addView(sectionLabel("OBSERVED REQUESTS"));
+        TextView note = text(
+                "Temporary requests seen while this inspector is open. Query strings and fragments are removed; headers, bodies, timing, and response status are not available.",
+                MUTED, 12, false);
+        pane.addView(note, matchWrap(-2, dp(8)));
+        TextView clear = actionButton("Clear captured entries", false);
+        clear.setOnClickListener(view -> devToolsSession.clear());
+        pane.addView(clear, matchWrap(dp(44), dp(8)));
+        networkLog = logView("No requests captured yet.");
+        pane.addView(networkLog, matchWrap(-2, dp(6)));
+        return pane;
+    }
+
+    private LinearLayout verticalPanel() {
+        LinearLayout pane = new LinearLayout(activity);
+        pane.setOrientation(LinearLayout.VERTICAL);
+        pane.setPadding(0, 0, 0, dp(6));
+        return pane;
+    }
+
+    private TextView logView(String initialText) {
+        TextView output = text(initialText, MUTED, 12, false);
+        output.setPadding(dp(10), dp(10), dp(10), dp(10));
+        output.setBackground(rounded(SURFACE, dp(12)));
+        output.setTextIsSelectable(true);
+        return output;
+    }
+
+    private TextView panelTab(String label, Runnable action) {
+        TextView button = actionButton(label, false);
+        button.setTextSize(10);
+        button.setOnClickListener(view -> action.run());
+        return button;
+    }
+
+    private void addTabButton(LinearLayout tabs, TextView button) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        params.leftMargin = dp(3);
+        params.rightMargin = dp(3);
+        tabs.addView(button, params);
+    }
+
+    private void selectPanel(String name) {
+        if (elementsPanel == null) return;
+        boolean elementsSelected = "elements".equals(name);
+        boolean consoleSelected = "console".equals(name);
+        elementsPanel.setVisibility(elementsSelected ? View.VISIBLE : View.GONE);
+        consolePanel.setVisibility(consoleSelected ? View.VISIBLE : View.GONE);
+        networkPanel.setVisibility("network".equals(name) ? View.VISIBLE : View.GONE);
+        stylePanelTab(elementsTab, elementsSelected);
+        stylePanelTab(consoleTab, consoleSelected);
+        stylePanelTab(networkTab, "network".equals(name));
+    }
+
+    private void stylePanelTab(TextView tab, boolean selected) {
+        tab.setTextColor(selected ? BACKGROUND : TEXT);
+        tab.setBackground(rounded(selected ? ACCENT : SURFACE, dp(12)));
+    }
+
+    private void refreshCapturePanels() {
+        if (disposed || consoleLog == null || networkLog == null) return;
+        List<DevToolsSession.Entry> entries = devToolsSession.snapshot();
+        StringBuilder console = new StringBuilder();
+        StringBuilder network = new StringBuilder();
+        int consoleCount = 0;
+        int networkCount = 0;
+        for (DevToolsSession.Entry entry : entries) {
+            if ("CONSOLE".equals(entry.category)) {
+                if (console.length() > 0) console.append('\n');
+                console.append(entry.message);
+                consoleCount++;
+            } else if ("NETWORK".equals(entry.category)) {
+                if (network.length() > 0) network.append('\n');
+                network.append(entry.message);
+                networkCount++;
+            }
+        }
+        consoleLog.setText(console.length() == 0 ? "No console messages captured yet." : console.toString());
+        networkLog.setText(network.length() == 0 ? "No requests captured yet." : network.toString());
+        consoleTab.setText(activity.getResources().getQuantityString(
+                R.plurals.inspector_console_count, consoleCount, consoleCount));
+        networkTab.setText(activity.getResources().getQuantityString(
+                R.plurals.inspector_network_count, networkCount, networkCount));
     }
 
     private void beginPicking(Dialog panel) {

@@ -4,6 +4,7 @@ import android.webkit.WebView;
 
 final class BrowserTab {
     final WebView webView;
+    final DevToolsSession devToolsSession = new DevToolsSession();
     String title;
     String url;
     boolean home;

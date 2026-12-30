@@ -18,6 +18,14 @@
     <string name="inspector_invalid_css">Enter a valid CSS property and a safe value (no URLs or executable CSS).</string>
     <string name="inspector_invalid_reset">Enter a valid CSS property to reset.</string>
     <string name="inspector_invalid_expression">Enter a JavaScript expression (up to 2,000 characters).</string>
+    <plurals name="inspector_console_count">
+        <item quantity="one">CONSOLE %d</item>
+        <item quantity="other">CONSOLE %d</item>
+    </plurals>
+    <plurals name="inspector_network_count">
+        <item quantity="one">NETWORK %d</item>
+        <item quantity="other">NETWORK %d</item>
+    </plurals>
     <plurals name="tab_count">
         <item quantity="one">%d tab</item>
         <item quantity="other">%d tabs</item>

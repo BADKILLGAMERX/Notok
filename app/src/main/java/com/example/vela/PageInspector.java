@@ -46,11 +46,22 @@ final class PageInspector {
                     + "var s=x.tagName.toLowerCase();if(x.id){s+='#'+x.id;p.unshift(s);break;}"
                     + "if(x.classList.length)s+='.'+Array.from(x.classList).slice(0,2).join('.');"
                     + "p.unshift(s);x=x.parentElement;}"
-                    + "var c=getComputedStyle(n);"
+                    + "var c=getComputedStyle(n),r=n.getBoundingClientRect(),a=[];"
+                    + "var hidden=/^(?:value|checked|selected)$|^on|token|secret|pass|cookie|session|auth|credential|(?:^|[-_])key(?:$|[-_])/i;"
+                    + "for(var i=0;i<n.attributes.length&&a.length<12;i++){"
+                    + "var at=n.attributes[i],nm=at.name.toLowerCase();"
+                    + "if(hidden.test(nm)||nm==='style')continue;"
+                    + "var av=at.value;if(nm==='href'||nm==='src'){"
+                    + "try{var u=new URL(av,document.baseURI);av=u.origin+u.pathname;}"
+                    + "catch(ignore){av=av.split(/[?#]/)[0];}}"
+                    + "a.push(nm+'=\"'+av.slice(0,100)+'\"');}"
                     + "window.__valeSelection={tag:n.tagName.toLowerCase(),id:(n.id||'').slice(0,120),"
                     + "classes:(n.className&&typeof n.className==='string'?n.className.slice(0,200):''),"
                     + "selector:p.join(' > ').slice(0,320),text:(n.innerText||n.textContent||'').trim().slice(0,180),"
-                    + "display:c.display,color:c.color,backgroundColor:c.backgroundColor,fontSize:c.fontSize};"
+                    + "attributes:a.join('\\n'),display:c.display,position:c.position,"
+                    + "color:c.color,backgroundColor:c.backgroundColor,fontSize:c.fontSize,"
+                    + "fontWeight:c.fontWeight,width:Math.round(r.width),height:Math.round(r.height),"
+                    + "margin:c.margin,padding:c.padding,border:c.border};"
                     + "document.removeEventListener('click',window.__valePickHandler,true);"
                     + "};document.addEventListener('click',window.__valePickHandler,true);"
                     + "return true;})()";
@@ -147,6 +158,7 @@ final class PageInspector {
         selectionDetails = text("No element selected yet.", TEXT, 13, false);
         selectionDetails.setPadding(dp(12), dp(12), dp(12), dp(12));
         selectionDetails.setBackground(rounded(SURFACE, dp(14)));
+        selectionDetails.setTextIsSelectable(true);
         body.addView(selectionDetails, matchWrap(-2, dp(10)));
 
         body.addView(sectionLabel("LIVE CSS"));
@@ -154,9 +166,19 @@ final class PageInspector {
         body.addView(cssProperty, matchWrap(dp(48), dp(6)));
         cssValue = input("Value (for example: #42e6c4)", false);
         body.addView(cssValue, matchWrap(dp(48), dp(6)));
-        TextView apply = actionButton("Apply style to selected element", true);
+        TextView apply = actionButton("Apply CSS", true);
+        apply.setContentDescription("Apply CSS property to selected element");
         apply.setOnClickListener(view -> applyStyle());
-        body.addView(apply, matchWrap(dp(48), dp(12)));
+        TextView reset = actionButton("Reset", false);
+        reset.setContentDescription("Reset CSS property on selected element");
+        reset.setOnClickListener(view -> resetStyle());
+        LinearLayout cssActions = new LinearLayout(activity);
+        cssActions.setOrientation(LinearLayout.HORIZONTAL);
+        cssActions.addView(apply, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        LinearLayout.LayoutParams resetParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        resetParams.leftMargin = dp(7);
+        cssActions.addView(reset, resetParams);
+        body.addView(cssActions, matchWrap(dp(48), dp(12)));
 
         body.addView(sectionLabel("PAGE CONSOLE"));
         TextView consoleHint = text("Expression results only; runs in this page's JavaScript context. console.log output is not captured.", MUTED, 12, false);
@@ -288,9 +310,18 @@ final class PageInspector {
                 + (classes.isEmpty() ? "" : "\nClasses: " + classes)
                 + (text.isEmpty() ? "" : "\nText: " + text)
                 + "\nDisplay: " + selection.optString("display", "—")
+                + " · " + selection.optString("position", "—")
                 + "\nColor: " + selection.optString("color", "—")
                 + "\nBackground: " + selection.optString("backgroundColor", "—")
-                + "\nFont size: " + selection.optString("fontSize", "—");
+                + "\nFont: " + selection.optString("fontSize", "—")
+                + " · weight " + selection.optString("fontWeight", "—")
+                + "\nBox: " + selection.optInt("width", 0) + " × " + selection.optInt("height", 0)
+                + "\nMargin: " + selection.optString("margin", "—")
+                + "\nPadding: " + selection.optString("padding", "—")
+                + "\nBorder: " + selection.optString("border", "—")
+                + "\nAttributes (form and sensitive values hidden):\n"
+                + (selection.optString("attributes", "").isEmpty()
+                ? "No public attributes" : selection.optString("attributes"));
         selectionDetails.setText(details);
     }
 
@@ -302,10 +333,28 @@ final class PageInspector {
             return;
         }
         String script = "(function(){var e=window.__valeSelectedElement;"
-                + "if(!e)return 'Select an element first';"
+                + "if(!e||!e.isConnected)return 'Select a current page element first';"
                 + "e.style.setProperty(" + JSONObject.quote(property) + ","
                 + JSONObject.quote(value) + ");return 'Applied: ' + "
                 + JSONObject.quote(property + ": " + value) + ";})()";
+        webView.evaluateJavascript(script, result -> {
+            if (!disposed && consoleOutput != null) {
+                consoleOutput.setText(decodeString(result));
+                refreshSelection();
+            }
+        });
+    }
+
+    private void resetStyle() {
+        String property = cssProperty.getText().toString().trim();
+        if (!DevToolsPolicy.isSafeCssProperty(property)) {
+            consoleOutput.setText(activity.getString(R.string.inspector_invalid_reset));
+            return;
+        }
+        String script = "(function(){var e=window.__valeSelectedElement;"
+                + "if(!e||!e.isConnected)return 'Select a current page element first';"
+                + "e.style.removeProperty(" + JSONObject.quote(property) + ");"
+                + "return 'Reset: ' + " + JSONObject.quote(property) + ";})()";
         webView.evaluateJavascript(script, result -> {
             if (!disposed && consoleOutput != null) {
                 consoleOutput.setText(decodeString(result));

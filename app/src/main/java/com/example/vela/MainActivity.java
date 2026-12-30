@@ -1002,10 +1002,10 @@ public final class MainActivity extends ComponentActivity {
 
         addSettingsSection(rows, "DEVELOPER");
         addSettingsAction(rows, panel, "Page inspector",
-                "Select page elements, view computed styles, and apply temporary CSS", this::requestPageInspector);
+                "Inspect DOM attributes and box styles, edit CSS, and run page expressions", this::requestPageInspector);
         addSettingsAction(rows, panel,
                 developerToolsEnabled ? "Disable remote debugging" : "Enable remote debugging",
-                "Connect WebView debugging through Android debugging tools; this is separate from the in-app inspector",
+                "Use desktop Chrome DevTools over an authorized USB debugging connection",
                 this::toggleDeveloperTools);
 
         TextView footer = new TextView(this);
@@ -1208,9 +1208,20 @@ public final class MainActivity extends ComponentActivity {
         }
         new AlertDialog.Builder(this)
                 .setTitle("Enable remote debugging?")
-                .setMessage("This exposes WebView debugging to authorized Android debugging tools while VALE is running. It is separate from the in-app page inspector. Disable it when you are done.")
-                .setPositiveButton("Enable", (dialog, which) -> setDeveloperToolsEnabled(true))
+                .setMessage("This allows authorized Android debugging tools to inspect open WebView pages while VALE is running. It is separate from the in-app page inspector. Disable it when you are done.")
+                .setPositiveButton("Enable", (dialog, which) -> {
+                    setDeveloperToolsEnabled(true);
+                    showRemoteDebuggingInstructions();
+                })
                 .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showRemoteDebuggingInstructions() {
+        new AlertDialog.Builder(this)
+                .setTitle("Open desktop DevTools")
+                .setMessage("1. Enable Android USB debugging and authorize your computer.\n2. Connect the device by USB and keep VALE open.\n3. In desktop Chrome, open chrome://inspect/#devices and choose Inspect for VALE.\n\nThis uses the authorized ADB connection, not a public network listener. Turn Remote debugging off in VALE settings when finished.")
+                .setPositiveButton("Got it", null)
                 .show();
     }
 

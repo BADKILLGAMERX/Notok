@@ -16,6 +16,7 @@
     <string name="wireguard_profiles_empty">No profiles yet. Import a provider-issued .conf file to connect.</string>
     <string name="wireguard_free_profile_guide">Example free-profile setup guide  ›</string>
     <string name="inspector_invalid_css">Enter a valid CSS property and a safe value (no URLs or executable CSS).</string>
+    <string name="inspector_invalid_reset">Enter a valid CSS property to reset.</string>
     <string name="inspector_invalid_expression">Enter a JavaScript expression (up to 2,000 characters).</string>
     <plurals name="tab_count">
         <item quantity="one">%d tab</item>

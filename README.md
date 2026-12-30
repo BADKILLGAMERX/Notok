@@ -2,9 +2,10 @@
 
 VALE is an Android privacy browser built on Android WebView. It keeps browsing
 state in memory and does not save browsing history or recently visited sites.
-VALE 1.4 includes bookmarks, downloads, an opt-in page inspector, and encrypted
-user-imported WireGuard VPN profiles. VALE does not operate VPN servers or
-support Chrome extensions.
+The latest stable release is VALE 1.4. The `main` branch contains a VALE 1.5
+development build with bookmarks, downloads, an expanded opt-in page inspector,
+and encrypted user-imported WireGuard VPN profiles. VALE does not operate VPN
+servers or support Chrome extensions.
 
 [Download VALE 1.4 for Android](https://github.com/BADKILLGAMERX/Notok/releases/download/v1.4/app-debug.apk)
 · [Release notes](https://github.com/BADKILLGAMERX/Notok/releases/tag/v1.4)
@@ -23,11 +24,12 @@ availability are controlled by that provider.
 **Does VALE support Chrome extensions?** No. Android WebView does not provide
 the WebExtensions APIs required for browser extensions.
 
-**Does VALE have developer tools?** VALE 1.4 includes an opt-in in-app page
-inspector for basic element and style inspection, temporary CSS edits, and
-JavaScript expressions. It is not full desktop DevTools.
+**Does VALE have developer tools?** The VALE 1.5 development build includes an
+opt-in in-app page inspector for element attributes, computed styles, box
+metrics, temporary CSS edits, and JavaScript expressions. Remote debugging
+can connect an authorized Android device to desktop Chrome DevTools over USB.
 
-VALE 1.4 (version code 5) updates the standalone Android reconstruction of the
+VALE 1.5 (version code 6) updates the standalone Android reconstruction of the
 published Vela v1.2 browser. The GitHub repository did not contain the original
 application source. APK inspection identified the original WebView engine and
 package ID (`com.example.vela`); this project retains both and uses Java with
@@ -44,9 +46,10 @@ Install Android SDK Platform 36 and Build Tools 36.0.0, then run:
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 The application ID and minimum Android version (API 24) are preserved. This
 standalone reconstruction uses a debug signing identity. Its signing
-certificate matches the published v1.3 preview, so v1.4 is eligible to update
-that preview in place. The original v1.0-v1.2 releases use a different signing
-identity and cannot be updated by this build. **v1.4 is a fresh install for
+certificate matches the published v1.4 stable release and v1.3 preview, so the
+v1.5 development build is eligible to update those builds in place. The
+original v1.0-v1.2 releases use a different signing identity and cannot be
+updated by this build. **v1.5 is a fresh install for
 v1.0-v1.2 users:** Android requires uninstalling the old app first, which
 erases its local bookmarks and other app data. VALE has no bookmark export
 feature, so preserve any needed links before uninstalling. This APK remains
@@ -71,14 +74,15 @@ debug-signed; no production signing key or original source was available.
   Shared links use Android's share sheet.
 - The redesigned settings sheet groups privacy, browsing, VPN, and developer
   controls. The in-app page inspector can pick a main-frame element, display
-  basic DOM/computed-style information, apply temporary CSS, and run an
-  explicitly entered JavaScript expression after a first-use warning. It adds
-  no JavaScript bridge and does not save inspected content. Run expressions
-  only on pages you trust.
+  filtered DOM attributes and computed styles/box metrics, apply or reset
+  temporary CSS, and run an explicitly entered JavaScript expression after a
+  first-use warning. It adds no JavaScript bridge and does not save inspected
+  content. Run expressions only on pages you trust.
 - Remote WebView debugging remains a separate, opt-in Android debugging
-  feature. The inspector is not full desktop DevTools: it has no network
-  request panel, storage inspector, responsive viewport controls, or
-  cross-origin iframe inspection.
+  feature. Settings explain how to connect desktop Chrome DevTools through an
+  authorized USB debugging session. The in-app inspector is not full desktop
+  DevTools: it has no network request panel, storage inspector, responsive
+  viewport controls, or cross-origin iframe inspection.
 - VPN uses the official WireGuard tunnel backend and Android's VPN consent.
   Multiple user-imported profiles are stored with AES-GCM using the existing
   Android Keystore key. The v1.3 encrypted single-profile file is migrated to
@@ -112,8 +116,8 @@ pass, including CSS-value safety checks. Lint reports zero errors and two
 existing SDK advisories: target SDK 36 while API 37 is available, and compile
 SDK 36 while API 37 is available.
 
-The version 1.4 debug APK is 16,764,775 bytes, about 1.0% larger than the
-version 1.3 debug APK (16,593,261 bytes). No Android device or emulator is
+The version 1.5 development APK is 16,654,749 bytes, about 0.7% smaller than
+the v1.4 stable APK (16,764,775 bytes). No Android device or emulator is
 attached, so installation/upgrade, runtime memory/CPU/battery, animation
 behavior, and live VPN connections were not tested or measured. The APK is
 debug-signed and intended for sideloaded evaluation, not Play Store
